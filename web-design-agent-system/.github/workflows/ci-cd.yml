@@ -1,0 +1,176 @@
+name: CI/CD — Web Design Project
+
+on:
+  push:
+    branches: [develop, main]
+  pull_request:
+    branches: [develop, main]
+  schedule:
+    - cron: '0 2 1 * *'   # Chạy squash-migrations mỗi tháng vào ngày 1
+
+env:
+  SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+  SUPABASE_PROJECT_ID: ${{ secrets.SUPABASE_PROJECT_ID }}
+
+jobs:
+  # ─────────────────────────────────────────
+  # JOB 1: Lint + Build (chạy mọi PR)
+  # ─────────────────────────────────────────
+  validate:
+    name: Lint & Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v3
+        with:
+          version: 8
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Type check
+        run: pnpm type-check
+
+      - name: Build
+        run: pnpm build
+
+  # ─────────────────────────────────────────
+  # JOB 2: Kiểm tra Migration Supabase
+  # ─────────────────────────────────────────
+  migration-check:
+    name: Supabase Migration Check
+    runs-on: ubuntu-latest
+    # Chỉ chạy khi có thay đổi trong supabase/migrations/
+    if: |
+      github.event_name == 'pull_request'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Kiểm tra migration files hợp lệ
+        run: |
+          supabase db lint --linked || echo "⚠️ Lint warning - kiểm tra thủ công"
+
+      - name: Xác nhận không sửa schema.sql trực tiếp
+        run: |
+          if git diff origin/${{ github.base_ref }} -- supabase/schema.sql | grep "^+" | grep -v "^+++" | head -1; then
+            echo "❌ BLOCKED: schema.sql bị sửa trực tiếp. Dùng migration file mới."
+            exit 1
+          fi
+          echo "✅ schema.sql không bị thay đổi trực tiếp"
+
+      - name: Kiểm tra RLS trên bảng mới
+        run: |
+          for f in $(git diff --name-only origin/${{ github.base_ref }} -- 'supabase/migrations/*.sql'); do
+            if grep -i "CREATE TABLE" "$f" && ! grep -i "ROW LEVEL SECURITY\|CREATE POLICY" "$f"; then
+              echo "⚠️ RLS WARNING: $f tạo bảng mới nhưng chưa có RLS"
+            fi
+          done
+
+  # ─────────────────────────────────────────
+  # JOB 3: Deploy Staging (merge vào develop)
+  # ─────────────────────────────────────────
+  deploy-staging:
+    name: Deploy Staging
+    runs-on: ubuntu-latest
+    needs: [validate, migration-check]
+    if: github.ref == 'refs/heads/develop' && github.event_name == 'push'
+    environment: staging
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Link Supabase project staging
+        run: supabase link --project-ref ${{ secrets.SUPABASE_STAGING_PROJECT_ID }}
+
+      - name: Push migrations lên staging
+        run: supabase db push
+
+      - name: Deploy lên Vercel staging
+        run: |
+          npx vercel --token=${{ secrets.VERCEL_TOKEN }} \
+            --env NEXT_PUBLIC_SUPABASE_URL=${{ secrets.STAGING_SUPABASE_URL }} \
+            --env NEXT_PUBLIC_SUPABASE_ANON_KEY=${{ secrets.STAGING_SUPABASE_ANON_KEY }}
+
+  # ─────────────────────────────────────────
+  # JOB 4: Deploy Production (merge vào main)
+  # ─────────────────────────────────────────
+  deploy-production:
+    name: Deploy Production
+    runs-on: ubuntu-latest
+    needs: [validate, migration-check]
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Link Supabase project production
+        run: supabase link --project-ref ${{ secrets.SUPABASE_PROJECT_ID }}
+
+      - name: Push migrations lên production
+        run: supabase db push
+
+      - name: Deploy lên Vercel production
+        run: |
+          npx vercel --prod --token=${{ secrets.VERCEL_TOKEN }} \
+            --env NEXT_PUBLIC_SUPABASE_URL=${{ secrets.PROD_SUPABASE_URL }} \
+            --env NEXT_PUBLIC_SUPABASE_ANON_KEY=${{ secrets.PROD_SUPABASE_ANON_KEY }}
+
+  # ─────────────────────────────────────────
+  # JOB 5: Squash migration định kỳ
+  # Chạy mỗi tháng hoặc khi migration > 20 files
+  # ─────────────────────────────────────────
+  squash-migrations:
+    name: Squash Migrations (định kỳ)
+    runs-on: ubuntu-latest
+    if: github.event_name == 'schedule'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Đếm số migration files
+        id: count
+        run: |
+          COUNT=$(ls supabase/migrations/*.sql 2>/dev/null | wc -l)
+          echo "count=$COUNT" >> $GITHUB_OUTPUT
+          echo "Số migration files: $COUNT"
+
+      - name: Squash nếu > 20 files
+        if: steps.count.outputs.count > 20
+        run: |
+          supabase link --project-ref ${{ secrets.SUPABASE_PROJECT_ID }}
+          supabase migration squash --linked
+          echo "✅ Squash hoàn thành"
+
+      - name: Commit squash result
+        if: steps.count.outputs.count > 20
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add supabase/migrations/
+          git commit -m "chore: squash migrations [auto]" || echo "Nothing to commit"
+          git push

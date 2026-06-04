@@ -1,0 +1,96 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --font-inter: 'Inter', sans-serif;
+  --font-be-vietnam: 'Be Vietnam Pro', sans-serif;
+}
+
+* {
+  @apply scroll-smooth;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  @apply bg-brand-primary text-brand-text-primary font-be-vietnam antialiased;
+}
+
+/* Custom scrollbar */
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { @apply bg-gray-100; }
+::-webkit-scrollbar-thumb { @apply bg-gray-300 rounded hover:bg-gray-400; }
+
+::selection { @apply bg-brand-accent text-white; }
+
+.scrollbar-hide {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.scrollbar-hide::-webkit-scrollbar { display: none; }
+
+@layer components {
+  .btn-primary {
+    @apply px-6 py-3 bg-brand-accent text-white font-semibold rounded-full
+           hover:bg-brand-accent-dark transition-all duration-300 ease-out
+           hover:shadow-glow-accent hover:scale-[1.02] active:scale-[0.98]
+           focus-visible:outline-none focus-visible:ring-2
+           focus-visible:ring-brand-accent focus-visible:ring-offset-2;
+  }
+
+  .btn-secondary {
+    @apply px-6 py-3 bg-transparent border border-brand-accent/30 text-brand-accent
+           font-semibold rounded-full hover:border-brand-accent hover:bg-brand-accent-light
+           transition-all duration-300;
+  }
+
+  .card-base {
+    @apply bg-white border border-gray-200 rounded-2xl p-6
+           shadow-card hover:shadow-card-hover hover:-translate-y-0.5
+           hover:border-brand-accent/20 transition-all duration-300;
+  }
+
+  .section-padding {
+    @apply px-4 sm:px-6 lg:px-8 py-14 sm:py-16 lg:py-20;
+  }
+
+  .container-main {
+    @apply max-w-7xl mx-auto;
+  }
+
+  /* 🇻🇳 Gradient đỏ → vàng — màu cờ Tổ quốc */
+  .text-gradient {
+    @apply bg-gradient-to-r from-brand-accent to-brand-gold bg-clip-text text-transparent;
+  }
+
+  /* Gold pill badge */
+  .section-badge {
+    @apply inline-flex items-center gap-2 px-4 py-1.5
+           bg-brand-gold-light border border-brand-gold/40
+           rounded-full text-sm font-semibold text-brand-gold-dark mb-4;
+  }
+
+  h1 { @apply font-be-vietnam font-bold leading-tight tracking-tight text-brand-text-primary; }
+  h2 { @apply font-be-vietnam font-bold leading-tight text-brand-text-primary; }
+  h3 { @apply font-be-vietnam font-semibold text-brand-text-primary; }
+  h4 { @apply font-be-vietnam font-semibold text-brand-text-primary; }
+}
+
+input[type='text'],
+input[type='email'],
+input[type='tel'],
+input[type='number'],
+textarea,
+select {
+  @apply bg-white border border-gray-300 rounded-lg px-4 py-2.5
+         text-gray-900 placeholder-gray-400
+         focus:border-brand-accent focus:outline-none focus:ring-2
+         focus:ring-brand-accent/20 transition-all duration-300;
+}
+
+button { @apply transition-all duration-300; }
+a { @apply transition-colors; }
+:focus-visible { @apply outline-2 outline-offset-2 outline-brand-accent; }

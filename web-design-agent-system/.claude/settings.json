@@ -1,0 +1,83 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(pnpm *)",
+      "Bash(git status)",
+      "Bash(git add *)",
+      "Bash(git commit *)",
+      "Bash(git push *)",
+      "Bash(git checkout *)",
+      "Bash(supabase migration *)",
+      "Bash(supabase db push)",
+      "Read",
+      "Write",
+      "Edit",
+      "Glob",
+      "Grep"
+    ],
+    "deny": [
+      "Bash(rm -rf *)",
+      "Bash(supabase db reset --linked)",
+      "Bash(git push --force)"
+    ]
+  },
+
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node .claude/scripts/update-docs.js \"$CLAUDE_TOOL_INPUT_PATH\""
+          }
+        ]
+      },
+      {
+        "matcher": "Write",
+        "filePattern": "supabase/migrations/*.sql",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node .claude/scripts/update-db-docs.js \"$CLAUDE_TOOL_INPUT_PATH\""
+          }
+        ]
+      }
+    ],
+
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "filePattern": "supabase/schema.sql",
+        "hooks": [
+          {
+            "type": "block",
+            "message": "❌ BLOCKED: Không được sửa schema.sql trực tiếp. Tạo migration file mới: supabase migration new <tên>"
+          }
+        ]
+      },
+      {
+        "matcher": "Edit|Write",
+        "filePattern": "SPEC.md",
+        "hooks": [
+          {
+            "type": "prompt",
+            "prompt": "Chỉ Leader được sửa SPEC.md. Bạn có chắc chắn muốn thay đổi không? Nếu có, hãy ghi rõ lý do vào phần Lịch sử thay đổi."
+          }
+        ]
+      }
+    ],
+
+    "PostToolUse_StatusUpdate": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "prompt",
+            "prompt": "File vừa được sửa. Hãy cập nhật status.md phần 'Files đã thay đổi' nếu chưa có."
+          }
+        ]
+      }
+    ]
+  }
+}
